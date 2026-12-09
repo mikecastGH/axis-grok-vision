@@ -1,4 +1,5 @@
 import { generateText } from "ai";
+import { metadataOnly } from "@/lib/metadata-mode";
 import { zdrProviderOptions } from "@/lib/ai";
 import { aiConfigured, readConfig } from "@/lib/config";
 import { escapeHtml, getMailer, mailConfigured } from "@/lib/mail";
@@ -56,7 +57,8 @@ export async function buildMorningStory(store: Store, now = new Date(), options?
   if (to && mailConfigured()) {
     try {
       const attachments = [];
-      for (const frame of frames.slice(0, 3)) {
+      const noImages = await metadataOnly(store);
+      for (const frame of noImages ? [] : frames.slice(0, 3)) {
         if (!frame.snapshotKey) continue;
         const media = await getMedia(frame.snapshotKey);
         if (media) attachments.push({ filename: `${frame.id}.jpg`, content: media.bytes, contentType: media.contentType });

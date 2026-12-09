@@ -4,11 +4,19 @@ import { readConfig } from "@/lib/config";
 import { getStore } from "@/lib/store";
 import { formatWhen } from "@/lib/time";
 import { getWatchState } from "@/lib/watch";
+import { ActivityCard } from "@/components/activity-card";
+import { getActivityState } from "@/lib/activity";
+import { metadataEnabled } from "@/lib/metadata-mode";
 
 export default async function WatchPage() {
   await connection();
   const store = await getStore();
-  const [watch, settings, peeks] = await Promise.all([getWatchState(store), store.getSettings(), store.listPeeks(readConfig().deviceId, 8)]);
+  const [watch, settings, peeks, activity] = await Promise.all([
+    getWatchState(store),
+    store.getSettings(),
+    store.listPeeks(readConfig().deviceId, 8),
+    metadataEnabled() ? getActivityState(store) : Promise.resolve(null),
+  ]);
   const tz = settings.timezone;
   const tri = (value: boolean | null, yes: string, no: string) => (value === null ? "Can't tell" : value ? yes : no);
 
@@ -19,6 +27,8 @@ export default async function WatchPage() {
         Built from the structured details Grok returns with each frame description. Only what the frames show; &quot;Can&apos;t tell&quot; means it was not visible.
         {watch.readings === 0 ? " No detailed readings yet; they start with the next described frame." : ` ${watch.readings} readings in the last 7 days.`}
       </p>
+
+      {activity ? <ActivityCard activity={activity} timeZone={tz} /> : null}
 
       <section aria-labelledby="package-heading" className="mt-4 rounded-2xl border border-line bg-panel p-4">
         <p id="package-heading" className="text-xs uppercase tracking-wide text-muted">Package watch</p>

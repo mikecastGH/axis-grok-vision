@@ -3,6 +3,7 @@ import { aiConfigured, isDemoMode, readConfig } from "@/lib/config";
 import { cleanQuestion, peekCooldownSeconds } from "@/lib/peek";
 import { publishSnapCommand } from "@/lib/snap";
 import { getStore } from "@/lib/store";
+import { metadataOnly } from "@/lib/metadata-mode";
 import { newId } from "@/lib/store-memory";
 import type { PeekRequest } from "@/lib/types";
 
@@ -24,6 +25,7 @@ function view(peek: PeekRequest) {
 export async function POST(request: Request) {
   const denied = ownerOnly(await authorize(request));
   if (denied) return denied;
+  if (await metadataOnly(await getStore())) return Response.json({ status: "metadata_only", message: "Metadata-only privacy mode is on, so no camera images are taken or sent. Turn it off in Settings to use this." }, { status: 409 });
   const config = readConfig();
   const store = await getStore();
   const body = (await request.json().catch(() => ({}))) as { question?: unknown };

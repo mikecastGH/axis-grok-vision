@@ -17,6 +17,8 @@ import { toEventView, toStoryView } from "@/lib/view";
 import { getWatchState } from "@/lib/watch";
 import { getYardState } from "@/lib/yard";
 import Link from "next/link";
+import { getPrivacyMode, getZones, metadataEnabled } from "@/lib/metadata-mode";
+import { attachTrackTags, recentSceneTracks } from "@/lib/tracks";
 
 export default function Page({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
   return (
@@ -40,9 +42,15 @@ async function Home({ searchParams }: { searchParams: Promise<{ view?: string | 
     getWatchState(store),
     store.listPeeks(readConfig().deviceId, 3),
   ]);
-  const views = events.map(toEventView);
+  const [mode, zones, tracks] = await Promise.all([
+    getPrivacyMode(store),
+    getZones(store),
+    metadataEnabled() ? recentSceneTracks(store, readConfig().deviceId) : Promise.resolve([]),
+  ]);
+  const metadataOnly = mode === "metadata_only";
+  const views = attachTrackTags(events.map(toEventView), tracks, Object.fromEntries(zones.map((z) => [z.id, z.name])));
   const timeline = views
-    .filter((event) => event.imageUrl)
+    .filter((event) => event.imageUrl || (metadataOnly && event.kind === "event" && event.source !== "snapshot"))
     .filter((event) => view === "all" || event.kind !== "periodic" || (event.aiClass && event.aiClass !== "nothing"))
     .slice(0, 24);
   const latest = views.find((event) => event.imageUrl) ?? null;
@@ -66,9 +74,17 @@ async function Home({ searchParams }: { searchParams: Promise<{ view?: string | 
           </div>
         ) : null}
         <p className="mt-2 font-serif text-xl leading-8">{latest?.caption ?? (latest ? "Frame received. Describing…" : "The camera has not sent a frame yet.")}</p>
-        {latest ? <DescribeAgain eventId={latest.id} /> : null}
-        <SnapButton />
-        <PeekButton />
+        {metadataOnly ? (
+          <p className="mt-3 rounded-2xl border border-amber p-3 text-sm leading-6 text-paper">
+            Metadata-only mode is on: no images leave home. Snap, Peek and frame descriptions are off; activity comes from the camera&apos;s own analytics. <Link href="/settings" className="text-amber">Settings</Link>
+          </p>
+        ) : (
+          <>
+            {latest ? <DescribeAgain eventId={latest.id} /> : null}
+            <SnapButton />
+            <PeekButton />
+          </>
+        )}
         <RecentPeeks peeks={peeks} timeZone={settings.timezone} />
         <YardCard state={yard} timeZone={settings.timezone} />
         <SnowCard snow={yard.snow} timeZone={settings.timezone} />

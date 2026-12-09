@@ -1,5 +1,6 @@
 import { readConfig } from "@/lib/config";
 import { deleteMedia } from "@/lib/media";
+import { SCENE_HOURLY_KEEP_DAYS, SCENE_TRACK_KEEP_DAYS } from "@/lib/tracks";
 import type { Store } from "@/lib/types";
 
 export const SCENE_KEEP_DAYS = 90;
@@ -22,5 +23,8 @@ export async function retain(store: Store, now = new Date()): Promise<{ events: 
   for (const frame of oldFrames) {
     await deleteMedia(frame.snapshotKey, { caller: "timelapse" });
   }
+  // Camera analytics metadata (text only): tracks for 30 days, hourly counts for 400 days.
+  await store.deleteSceneTracksOlderThan(new Date(now.getTime() - SCENE_TRACK_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString());
+  await store.deleteSceneHourlyOlderThan(new Date(now.getTime() - SCENE_HOURLY_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString());
   return { events: removed.events.length, stories: removed.stories, timelapse: oldFrames.length };
 }

@@ -232,6 +232,15 @@ export interface Store {
   /** Small key/value store for app state (e.g. camera reference view, pending sight requests). */
   getKv(key: string): Promise<string | null>;
   setKv(key: string, value: string): Promise<void>;
+  /** Camera object tracks (text metadata only). A repeat of the same track id is skipped. */
+  insertSceneTrack(track: SceneTrack): Promise<"created" | "duplicate">;
+  listSceneTracks(deviceId: string, sinceIso: string, untilIso?: string): Promise<SceneTrack[]>;
+  deleteSceneTracks(ids: string[]): Promise<number>;
+  deleteSceneTracksOlderThan(iso: string): Promise<number>;
+  /** Replace every hourly bucket row for one device and hour. */
+  replaceSceneHour(deviceId: string, hourStartIso: string, rows: SceneHourly[]): Promise<void>;
+  listSceneHourly(deviceId: string, sinceIso: string): Promise<SceneHourly[]>;
+  deleteSceneHourlyOlderThan(iso: string): Promise<number>;
   listPeeks(deviceId: string, limit?: number): Promise<PeekRequest[]>;
   /** Snap requests for a device requested at or after `sinceIso`, newest first. */
   listSnapsSince(deviceId: string, sinceIso: string): Promise<SnapRequest[]>;
@@ -248,4 +257,44 @@ export type TimelapseFrame = {
   snapshotKey: string;
   capturedAt: string;
   createdAt: string;
+};
+
+export type SceneTrackClass = "person" | "vehicle" | "bike";
+
+/**
+ * One object track from the camera's analytics metadata. Text only: class, colors, position over
+ * time, direction, dwell and zones. Never an image, plate, face or identity.
+ */
+export type SceneTrack = {
+  id: string;
+  deviceId: string;
+  cls: SceneTrackClass;
+  /** Camera class name, lower case (human, car, truck, bus, bike, vehicle). */
+  clsType: string;
+  clsScore: number | null;
+  attrs: { colors?: string[]; upper?: string[]; lower?: string[]; carriesBag?: boolean };
+  startAt: string;
+  endAt: string;
+  dwellS: number;
+  /** Plain direction, e.g. "left to right", "toward the camera", "stayed put". */
+  direction: string;
+  headingDeg: number | null;
+  zones: string[];
+  /** Up to 8 normalized samples: t = ISO time, x/y = feet point (0-1), w/h = box size (0-1). */
+  path: { t: string; x: number; y: number; w: number; h: number }[];
+  speedMin: number | null;
+  speedMax: number | null;
+  ruleHits: string[];
+  receivedAt: string;
+};
+
+/** Hourly bucket for counts and dwell, per class and zone ("all" = any zone). */
+export type SceneHourly = {
+  deviceId: string;
+  hourStart: string;
+  cls: SceneTrackClass;
+  zone: string;
+  count: number;
+  dwellSum: number;
+  dwellMax: number;
 };

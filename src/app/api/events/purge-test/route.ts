@@ -2,6 +2,9 @@ import { authorize, ownerOnly } from "@/lib/guard";
 import { json } from "@/lib/http";
 import { deleteMedia } from "@/lib/media";
 import { getStore } from "@/lib/store";
+import { readConfig } from "@/lib/config";
+import { purgeTestTracks } from "@/lib/tracks";
+import { clearRejects } from "@/lib/metadata-mode";
 
 export async function POST(request: Request) {
   const access = await authorize(request);
@@ -12,5 +15,7 @@ export async function POST(request: Request) {
   for (const event of removed) {
     await deleteMedia(event.snapshotKey);
   }
-  return json({ ok: true, removed: removed.length });
+  const tracks = await purgeTestTracks(store, readConfig().deviceId);
+  await clearRejects(store).catch(() => undefined);
+  return json({ ok: true, removed: removed.length, tracks });
 }

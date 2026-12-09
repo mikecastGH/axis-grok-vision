@@ -232,7 +232,7 @@ cd isolated-network/unix
 sudo ./smoke-test.sh --fetch-go            # optional: the boot-time LaunchDaemon version
 ```
 
-Same checks as on Linux, minus the nftables ones (26 checks). Tested so far only in a simulation on Linux (bash 3.2 as shipped with macOS, launchd and macOS tool stand-ins, darwin/arm64 binaries cross-built): 26 of 26 in both scopes. Not yet run on a real Mac, so treat macOS as a preview until it has been.
+Same checks as on Linux, minus the nftables ones (26 checks). Tested in a simulation on Linux (bash 3.2 as shipped with macOS, launchd and macOS tool stand-ins, darwin/arm64 binaries cross-built): 26 of 26 in both scopes. A run on real macOS hardware (real launchd and application firewall) has not been recorded yet.
 
 ### Uninstall
 
@@ -241,6 +241,18 @@ sudo ./uninstall.sh proxy --remove-files
 sudo ./uninstall.sh relay --remove-files
 ./uninstall.sh proxy --scope user --remove-files   # for a user-scope install
 ```
+
+## Metadata mode on an isolated network
+
+[Metadata mode](../README.md#metadata-mode-optional) needs **no change to the helpers**. The camera's analytics publisher sends its text records over the same MQTT connection as the event rules, so they already travel through AgvProxy to the broker, and the broker's rule 2 posts them to your app. Nothing new is opened and no allow-list entry is added. If you run metadata-only mode with the camera's image rules turned off, you do not need AgvRelay at all, only AgvProxy.
+
+To confirm the records are passing, look at the proxy log. You should see the camera's MQTT connection to your broker allowed, with no refused lines:
+
+1. **Windows:** `%ProgramData%\AgvProxy\proxy.log`
+2. **Raspberry Pi and Linux:** `/opt/agv/agvproxy/logs/proxy.log`
+3. **macOS:** `/usr/local/agv/agvproxy/logs/proxy.log` (user scope: `~/Library/Application Support/AGV/agvproxy/logs/proxy.log`)
+
+The camera-side steps are the same as on a normal network: [camera guide, section 9](../docs/camera-guide.md#9-optional-analytics-metadata-metadata_modeon).
 
 ## Files
 

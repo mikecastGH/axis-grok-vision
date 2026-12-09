@@ -26,6 +26,7 @@ The camera only **dials out**: it publishes small MQTT event messages to a broke
 - **Seasonal time-lapse (`/timelapse`).** One daylight frame per day, the one closest to midday, is copied to a separate `timelapse/` prefix and kept for `TIMELAPSE_RETENTION_DAYS` (default 180, about a season). Other images follow `RETENTION_DAYS`.
 - **Events.** Object-analytics and audio-analytics events (person, vehicle, glass break, scream, shout), optional email alerts at night or while Away, a filterable log, chat over the log, and a morning story.
 - **Retention.** Events and snapshots older than `RETENTION_DAYS` (default 7) are deleted by a daily job, except the daily time-lapse frames.
+- **Analytics metadata mode (optional, `METADATA_MODE=on`).** The camera's own object analytics send small text records (class, clothing or vehicle colors, direction, dwell time, zone) instead of pictures. An **Activity** card on the Watch tab shows today's counts by hour, the busiest hour, a 7-day comparison, the longest dwell and the latest tracks in words, and a **Metadata-only privacy mode** in Settings stops every image from leaving the camera. See [Metadata mode](#metadata-mode-optional).
 - **Phone layout.** The bottom navigation respects the phone's safe area, so it does not cover the last card.
 
 ## Architecture
@@ -58,6 +59,26 @@ flowchart LR
 
 Optional, for cameras on an isolated VMS network: [AgvProxy and AgvRelay](isolated-network/README.md) run on a computer between the camera and the internet, and only pass the two outbound paths above. Windows is the primary path (a VMS or NVR PC you already have); a Raspberry Pi is the no-spare-PC, always-on option; and macOS lets you try it from your laptop. The Windows installers and relay have been run end to end on Windows 10 (Windows PowerShell 5.1, .NET Framework 4.8.1) with the bundled [smoke test](isolated-network/README.md#smoke-test). The Raspberry Pi and macOS versions pass their smoke tests in Linux containers and a macOS simulation, and have not yet been run on real hardware.
 
+## Metadata mode (optional)
+
+Axis cameras can describe what they see without sending a picture. With AXIS Scene Metadata, the camera tracks each person or vehicle and publishes one consolidated record when the track ends. A small on-camera filter ([`camera/metadata-transform.jq`](camera/metadata-transform.jq)) keeps only the fields the app uses (class, colors, times, speed and at most 8 position samples) and drops plates, faces and images before anything leaves the camera.
+
+```mermaid
+flowchart LR
+  cam["Axis camera<br/>object tracks"] -- "on-camera jq filter" --> mqtt["Analytics MQTT publisher<br/>axis/front-cam/scene/track"]
+  mqtt -- "MQTT over TLS" --> broker["MQTT broker"]
+  broker -- "HTTP rule 2" --> app["POST /api/ingest/scene"]
+  app --> db[("agv.track.v1<br/>agv.counts.v1")]
+```
+
+- **Off by default.** Set `METADATA_MODE=on` to enable it. While it is off, `/api/ingest/scene` and the `/api/activity` routes answer 404, the Activity card and the privacy toggle are hidden, and nothing changes for existing setups.
+- **Small.** One example measurement from a real camera run: the transform took 23 tracks in and published 1 (0 errors), and the data shrank from 202,678 bytes in to 1,745 bytes out. Tracks with no object class are dropped by the filter on purpose, so "in" is normally larger than "out". Raw tracks can run to hundreds of kilobytes and would not fit the app's 16 KB limit, so the on-camera filter is required.
+- **Text only, enforced in code.** The parser reads an allow-list of fields. A message that carries a key matching plate, licence, image, face, crop, snapshot, thumbnail, portrait, identity, biometric (or a field called `data`), at any depth, or an encoded blob, is rejected whole with a 400 and nothing is stored. The storage tables have no column that could hold such a field. Tests cover the parser, the routes and the in-memory and file stores; the Postgres store uses the same text-only columns.
+- **Camera-agnostic schemas.** Stored data leaves the app (the owner-only `GET /api/activity/export`) as `agv.track.v1` and `agv.counts.v1`, and the scene route also accepts `agv.track.v1` directly, so another camera or an edge box can feed the same dashboard. They are shaped so they could later feed a live scene model. See [docs/metadata-schemas.md](docs/metadata-schemas.md).
+- **Metadata-only privacy mode.** Turning it on in Settings drops any uploaded image unread and unstored, blocks Snap now, Peek and frame descriptions, skips the frame model calls, and publishes a held `images: off` message that the camera's image rules can optionally use as an extra condition. A rule can be marked "allow one snapshot" if you want a single frame on a match; that is off unless you tick it.
+- **Retention.** Tracks are kept for 30 days and hourly counts for 400 days, as text.
+- **Camera setup.** Requires a camera that supports AXIS Scene Metadata and AXIS OS 12.11 or newer for the Data Transformation API (the steps were verified on an AXIS P3267-LVE Mic). Steps: [camera guide, section 9](docs/camera-guide.md#9-optional-analytics-metadata-metadata_modeon); broker rule: [SETUP.md, section 2](SETUP.md#metadata-rule-optional).
+
 ## Privacy design
 
 - **The camera only dials out.** It opens MQTT over TLS to the broker and HTTPS to the app. No port forwarding, no inbound connection to the camera, and the camera's admin account stays on your LAN.
@@ -68,6 +89,7 @@ Optional, for cameras on an isolated VMS network: [AgvProxy and AgvRelay](isolat
 - **Security headers.** Strict CSP and related headers on every response (see `src/lib/http.ts`).
 - **Short retention.** Default 7 days for events and snapshots, 90 days for scene readings. Only the one-per-day time-lapse frame is kept longer (`TIMELAPSE_RETENTION_DAYS`, default 180).
 - **Peek keeps no image.** A Peek frame is described from memory and never written to storage; only the text answer is kept.
+- **Metadata-only option.** With `METADATA_MODE=on` you can switch to counts and directions only: uploaded images are dropped at the server unread and unstored, nothing is sent to a model, and no plate, face or identity field is ever accepted or stored. You can also stop uploads at the camera.
 - **Descriptions, not identification.** People are described in plain terms (clothing, activity). The prompts forbid guessing identity.
 
 ## Quick start
@@ -98,7 +120,7 @@ Requirements: Node.js 20+, a Vercel account, an Axis camera with MQTT and HTTPS 
 
 3. **Set up the broker** so camera events are forwarded to `https://YOUR_APP_HOST/api/ingest/mqtt` with the `x-ingest-secret` header. See [SETUP.md, section 2](SETUP.md#2-mqtt-broker-emqx-cloud-serverless).
 
-4. **Set up the camera**: MQTT client, event rules, HTTPS recipients, image rules, and the Snap now subscription. See the [camera guide](docs/camera-guide.md).
+4. **Set up the camera**: MQTT client, event rules, HTTPS recipients, image rules, and the Snap now subscription. See the [camera guide](docs/camera-guide.md). Optional: [analytics metadata](#metadata-mode-optional).
 
 5. **Optional isolated network**: [isolated-network/README.md](isolated-network/README.md).
 
@@ -111,6 +133,7 @@ Requirements: Node.js 20+, a Vercel account, an Axis camera with MQTT and HTTPS 
 | `DATABASE_URL` | Postgres (Neon). Without it, a local JSON file is used (laptop only). |
 | `BLOB_STORE_ID` / `BLOB_READ_WRITE_TOKEN` | Private Vercel Blob. Without them, a local folder is used. |
 | `EMQX_API_BASE` | Broker REST base for Snap now. No default. |
+| `METADATA_MODE` | `on` enables camera analytics metadata (Activity card, scene ingest, privacy toggle). Default off. |
 | `CAMERA_DEVICE_ID` | Device id used in topics and URLs. Default `front-cam`. |
 | `TIMEZONE` | Display timezone. Default `UTC`. |
 | `CAMERA_LAT`, `CAMERA_LON` | Approximate location for the daylight check only. Default: center of the contiguous US. |
@@ -140,9 +163,11 @@ Rough AI estimate: if one described frame uses about 2,500 input and 150 output 
 ```
 src/                 Next.js app (pages, API routes, libraries)
 db/schema.sql        Postgres schema (created automatically on first use)
+camera/              On-camera transform for metadata mode (metadata-transform.jq)
 tests/               Node test runner suites
 scripts/             Simulator, e2e check, password hashing
-docs/camera-guide.md Axis camera setup
+docs/camera-guide.md Axis camera setup (section 9: analytics metadata)
+docs/metadata-schemas.md  agv.track.v1 and agv.counts.v1
 isolated-network/    Optional AgvProxy and AgvRelay for isolated VMS networks (Windows, Raspberry Pi, macOS)
 SETUP.md             Vercel, storage, broker and env setup
 ```

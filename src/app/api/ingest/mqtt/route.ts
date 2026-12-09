@@ -7,6 +7,7 @@ import { captionAndFinalize, finalizeAlert, ingestMqtt } from "@/lib/pipeline";
 import { isAudioSightEvent, requestSightForAudio } from "@/lib/sight";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getStore } from "@/lib/store";
+import { metadataOnly } from "@/lib/metadata-mode";
 import { sleep } from "@/lib/time";
 
 export const maxDuration = 20;
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   if (!saved.duplicate) {
     await scheduleAfter(async () => {
       const event = await store.getEvent(saved.id);
-      if (event && isAudioSightEvent(event)) await requestSightForAudio(store, event.id).catch(() => undefined);
+      if (event && isAudioSightEvent(event) && !(await metadataOnly(store))) await requestSightForAudio(store, event.id).catch(() => undefined);
       const grace = readConfig().alertGraceMs;
       if (grace > 0) await sleep(grace);
       const current = await store.getEvent(saved.id);

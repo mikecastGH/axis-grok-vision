@@ -5,6 +5,8 @@ import type {
   EventFilter,
   MonitorEvent,
   PeekRequest,
+  SceneHourly,
+  SceneTrack,
   Settings,
   SnapRequest,
   Store,
@@ -131,6 +133,36 @@ async function ensureSchema(sql: Sql): Promise<void> {
       snapshot_key TEXT NOT NULL,
       captured_at TIMESTAMPTZ NOT NULL,
       created_at TIMESTAMPTZ NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS scene_tracks (
+      id TEXT PRIMARY KEY,
+      device_id TEXT NOT NULL,
+      cls TEXT NOT NULL,
+      cls_type TEXT NOT NULL,
+      cls_score DOUBLE PRECISION,
+      attrs TEXT NOT NULL,
+      start_at TIMESTAMPTZ NOT NULL,
+      end_at TIMESTAMPTZ NOT NULL,
+      dwell_s DOUBLE PRECISION NOT NULL,
+      direction TEXT NOT NULL,
+      heading_deg DOUBLE PRECISION,
+      zones TEXT NOT NULL,
+      path TEXT NOT NULL,
+      speed_min DOUBLE PRECISION,
+      speed_max DOUBLE PRECISION,
+      rule_hits TEXT NOT NULL,
+      received_at TIMESTAMPTZ NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS scene_tracks_device_start_idx ON scene_tracks (device_id, start_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS scene_hourly (
+      device_id TEXT NOT NULL,
+      hour_start TIMESTAMPTZ NOT NULL,
+      cls TEXT NOT NULL,
+      zone TEXT NOT NULL,
+      count INTEGER NOT NULL,
+      dwell_sum DOUBLE PRECISION NOT NULL,
+      dwell_max DOUBLE PRECISION NOT NULL,
+      PRIMARY KEY (device_id, hour_start, cls, zone)
     )`,
     `CREATE INDEX IF NOT EXISTS peek_requests_device_idx ON peek_requests (device_id, requested_at DESC)`,
     `CREATE INDEX IF NOT EXISTS scene_readings_observed_idx ON scene_readings (observed_at DESC)`,
@@ -336,6 +368,43 @@ function bind(sql: Sql): Store {
     async setKv(key, value) {
       await sql`INSERT INTO app_kv (key, value, updated_at) VALUES (${key}, ${value}, ${new Date().toISOString()})
         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`;
+    },
+    async insertSceneTrack(track) {
+      const rows = await sql`INSERT INTO scene_tracks (id, device_id, cls, cls_type, cls_score, attrs, start_at, end_at, dwell_s, direction, heading_deg, zones, path, speed_min, speed_max, rule_hits, received_at)
+        VALUES (${track.id}, ${track.deviceId}, ${track.cls}, ${track.clsType}, ${track.clsScore}, ${JSON.stringify(track.attrs)}, ${track.startAt}, ${track.endAt}, ${track.dwellS}, ${track.direction}, ${track.headingDeg}, ${JSON.stringify(track.zones)}, ${JSON.stringify(track.path)}, ${track.speedMin}, ${track.speedMax}, ${JSON.stringify(track.ruleHits)}, ${track.receivedAt})
+        ON CONFLICT (id) DO NOTHING RETURNING id`;
+      return rows.length ? "created" : "duplicate";
+    },
+    async listSceneTracks(deviceId, sinceIso, untilIso) {
+      const until = untilIso ?? "9999-12-31T00:00:00.000Z";
+      const rows = await sql`SELECT * FROM scene_tracks WHERE device_id = ${deviceId} AND start_at >= ${sinceIso}::timestamptz AND start_at < ${until}::timestamptz
+        ORDER BY start_at ASC LIMIT 5000`;
+      return rows.map(rowToSceneTrack);
+    },
+    async deleteSceneTracks(ids) {
+      if (!ids.length) return 0;
+      const rows = await sql`DELETE FROM scene_tracks WHERE id = ANY(${ids}) RETURNING id`;
+      return rows.length;
+    },
+    async deleteSceneTracksOlderThan(iso) {
+      const rows = await sql`DELETE FROM scene_tracks WHERE start_at < ${iso}::timestamptz RETURNING id`;
+      return rows.length;
+    },
+    async replaceSceneHour(deviceId, hourStartIso, list) {
+      await sql`DELETE FROM scene_hourly WHERE device_id = ${deviceId} AND hour_start = ${hourStartIso}::timestamptz`;
+      for (const row of list) {
+        await sql`INSERT INTO scene_hourly (device_id, hour_start, cls, zone, count, dwell_sum, dwell_max)
+          VALUES (${row.deviceId}, ${row.hourStart}, ${row.cls}, ${row.zone}, ${row.count}, ${row.dwellSum}, ${row.dwellMax})
+          ON CONFLICT (device_id, hour_start, cls, zone) DO UPDATE SET count = EXCLUDED.count, dwell_sum = EXCLUDED.dwell_sum, dwell_max = EXCLUDED.dwell_max`;
+      }
+    },
+    async listSceneHourly(deviceId, sinceIso) {
+      const rows = await sql`SELECT * FROM scene_hourly WHERE device_id = ${deviceId} AND hour_start >= ${sinceIso}::timestamptz ORDER BY hour_start ASC`;
+      return rows.map(rowToSceneHourly);
+    },
+    async deleteSceneHourlyOlderThan(iso) {
+      const rows = await sql`DELETE FROM scene_hourly WHERE hour_start < ${iso}::timestamptz RETURNING device_id`;
+      return rows.length;
     },
     async listPeeks(deviceId, limit = 10) {
       const rows = await sql`SELECT * FROM peek_requests WHERE device_id = ${deviceId} ORDER BY requested_at DESC LIMIT ${limit}`;
@@ -599,5 +668,48 @@ function rowToTimelapse(row: Record<string, unknown>): TimelapseFrame {
     snapshotKey: String(row.snapshot_key),
     capturedAt: new Date(row.captured_at as string).toISOString(),
     createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+function parseJson<T>(value: unknown, fallback: T): T {
+  try {
+    return JSON.parse(String(value)) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function rowToSceneTrack(row: Record<string, unknown>): SceneTrack {
+  const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
+  return {
+    id: String(row.id),
+    deviceId: String(row.device_id),
+    cls: String(row.cls) as SceneTrack["cls"],
+    clsType: String(row.cls_type),
+    clsScore: num(row.cls_score),
+    attrs: parseJson(row.attrs, {}),
+    startAt: iso(row.start_at),
+    endAt: iso(row.end_at),
+    dwellS: Number(row.dwell_s),
+    direction: String(row.direction),
+    headingDeg: num(row.heading_deg),
+    zones: parseJson(row.zones, []),
+    path: parseJson(row.path, []),
+    speedMin: num(row.speed_min),
+    speedMax: num(row.speed_max),
+    ruleHits: parseJson(row.rule_hits, []),
+    receivedAt: iso(row.received_at),
+  };
+}
+
+function rowToSceneHourly(row: Record<string, unknown>): SceneHourly {
+  return {
+    deviceId: String(row.device_id),
+    hourStart: iso(row.hour_start),
+    cls: String(row.cls) as SceneHourly["cls"],
+    zone: String(row.zone),
+    count: Number(row.count),
+    dwellSum: Number(row.dwell_sum),
+    dwellMax: Number(row.dwell_max),
   };
 }

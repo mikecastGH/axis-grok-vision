@@ -41,6 +41,7 @@ Replace `https://YOUR_APP` with the deployed origin, and `front-cam` if you chan
 | `ALERT_EMAIL_TO` | no | Can also be set in Settings |
 | `EMQX_API_KEY` | for Snap now | App ID, shown once |
 | `EMQX_API_SECRET` | for Snap now | App Secret, shown once |
+| `METADATA_MODE` | no | `on` enables camera analytics metadata (scene ingest, Activity card, privacy toggle). Default off. See [Metadata rule](#metadata-rule-optional). |
 | `EMQX_API_BASE` | for Snap now | Your broker's REST base, `https://YOUR_DEPLOYMENT.ala.<region>.emqxsl.com:8443/api/v5`. No default. |
 | `CAMERA_DEVICE_ID` | no | Default `front-cam` |
 | `TIMEZONE` | no | Default `UTC` |
@@ -149,6 +150,37 @@ Use **Try It Out** with topic `axis/front-cam/event/aoa` and payload `{"source":
   "payload": "${payload}"
 }
 ```
+
+### Metadata rule (optional)
+
+Only if you turn on [metadata mode](README.md#metadata-mode-optional) (`METADATA_MODE=on` in Vercel, then redeploy). Two small changes in the broker:
+
+1. **Authorization.** Add one Allow row for the camera user, above the Deny rows: username `camera`, topic `axis/front-cam/scene/#`, action **Publish**, **Allow**. The `axis/+/scene/#` filter in the rule below is the same topic family.
+2. **A second rule on the same connector.** **Data Integration → Rules → New Rule**, SQL:
+
+```sql
+SELECT
+  topic,
+  clientid,
+  timestamp AS publish_received_at,
+  payload
+FROM
+  "axis/+/scene/#"
+```
+
+   Add an action on the **existing** `vercel_ingest` connector (do not create a new connector). Method **POST**, URL path `/api/ingest/scene`, header `Content-Type: application/json`. Do not add a secret header to the action: it inherits the connector's authentication, including the `x-ingest-secret` header you set on the connector in step 4 above. Body:
+
+```json
+{
+  "topic": "${topic}",
+  "publish_received_at": ${publish_received_at},
+  "payload": ${payload}
+}
+```
+
+3. Use **Try It Out** with topic `axis/front-cam/scene/track` and a small filtered track (`npx tsx scripts/simulate-scene.ts` prints one). Expect HTTP 200. A track with no person, vehicle or bike class returns 200 with `ignored`; a message with an image, plate or face field returns 400 on purpose. If the app answers 404, `METADATA_MODE` is not `on` yet.
+
+EMQX Cloud Serverless allows 4 rules and has a per-client publish limit, which is plenty for one record per finished track. Then do the [camera steps](docs/camera-guide.md#9-optional-analytics-metadata-metadata_modeon).
 
 ## 3. Camera web UI
 
@@ -267,4 +299,5 @@ These work with the same camera setup above. Snap now and Peek both use the Snap
 - **Snow & ice.** Part of the yard scene reading (`scene.snow_ice`), stored inside `scene_readings`. The Snow & ice card shows the current state and a 7-day grid.
 - **Watch (`/watch`).** Package watch, leave-it-on checks, camera health, wildlife diary and what changed since yesterday, all from structured details (`insights`) returned by the same Grok call that writes each description. Tables `app_kv` (small state such as the reference view and package changes) and `timelapse_frames` are created automatically.
 - **Sound plus sight.** A glass break, scream or shout event makes the app ask for a fresh snap frame; its description is attached to the audio event.
+- **Activity (optional).** With `METADATA_MODE=on`, an Activity card on `/watch` shows today's counts by hour, a 7-day comparison, the longest dwell and the latest tracks in words, built from the camera's own analytics metadata (text only). Tables `scene_tracks` and `scene_hourly` are created automatically. Settings gets a **Metadata-only privacy mode** toggle, zones and optional one-snapshot rules. `GET /api/activity/export` returns the data as `agv.track.v1` or `agv.counts.v1` ([schemas](docs/metadata-schemas.md)). Tracks are kept 30 days, hourly counts 400 days.
 - **Time-lapse (`/timelapse`).** One daylight frame per day within 4 hours of midday is copied under the `timelapse/` prefix. `TIMELAPSE_RETENTION_DAYS` (default 180) sets how long these copies are kept; other images are deleted after `RETENTION_DAYS` (default 7). The cleanup cron never deletes `timelapse/` keys on behalf of event retention.

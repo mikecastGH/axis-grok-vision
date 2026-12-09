@@ -68,7 +68,8 @@ export function Timeline({
                         <span className="text-sm font-semibold text-paper">{formatClock(event.occurredAt, timeZone)}</span>
                         <Badge kind={kind} label={kind === "audio" ? "sound" : kind} />
                       </div>
-                      <p className="mt-1 text-sm leading-5 text-paper">{event.caption ?? "No description yet."}</p>
+                      <p className="mt-1 text-sm leading-5 text-paper">{event.caption ?? event.tags ?? "No description yet."}</p>
+                      {event.caption && event.tags ? <p className="mt-1 text-xs leading-5 text-muted">Camera tags: {event.tags}</p> : null}
                     </div>
                   </li>
                 );

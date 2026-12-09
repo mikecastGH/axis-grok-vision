@@ -13,6 +13,8 @@ export type EventView = {
   alertReason: string | null;
   imageUrl: string | null;
   scenario: string | null;
+  /** Camera analytics tags from a matching object track (text only), when one exists. */
+  tags?: string | null;
 };
 
 export function toEventView(event: MonitorEvent): EventView {

@@ -3,6 +3,7 @@ import { isDemoMode, readConfig } from "@/lib/config";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { publishSnapCommand, simulateDemoSnap, snapFrameState, waitForSnap } from "@/lib/snap";
 import { getStore } from "@/lib/store";
+import { metadataOnly } from "@/lib/metadata-mode";
 import { newId } from "@/lib/store-memory";
 import { imageUrlFor } from "@/lib/media";
 
@@ -11,6 +12,7 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   const access = await authorize(request);
   if (access instanceof Response) return access;
+  if (await metadataOnly(await getStore())) return Response.json({ status: "metadata_only", message: "Metadata-only privacy mode is on, so no camera images are taken or sent. Turn it off in Settings to use this." }, { status: 409 });
   if (!rateLimit(`snap:${clientIp(request)}`, 6, 60_000)) {
     return Response.json({ error: "Wait a moment before snapping again." }, { status: 429 });
   }

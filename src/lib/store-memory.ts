@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { DEFAULT_TIMEZONE } from "@/lib/config";
-import type { EventFilter, MonitorEvent, Settings, Store, StoreData, TimelapseFrame } from "@/lib/types";
+import type { EventFilter, MonitorEvent, SceneHourly, SceneTrack, Settings, Store, StoreData, TimelapseFrame } from "@/lib/types";
 
-type ExtraData = StoreData & { kv?: Record<string, string>; timelapse?: TimelapseFrame[] };
-function extra(data: StoreData): { kv: Record<string, string>; timelapse: TimelapseFrame[] } {
+type Extra = { kv: Record<string, string>; timelapse: TimelapseFrame[]; sceneTracks: SceneTrack[]; sceneHourly: SceneHourly[] };
+type ExtraData = StoreData & Partial<Extra>;
+function extra(data: StoreData): Extra {
   const bag = data as ExtraData;
   bag.kv ??= {};
   bag.timelapse ??= [];
-  return bag as { kv: Record<string, string>; timelapse: TimelapseFrame[] };
+  bag.sceneTracks ??= [];
+  bag.sceneHourly ??= [];
+  return bag as Extra;
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -190,6 +193,59 @@ export function createMemoryStore(initial?: StoreData, onChange?: (data: StoreDa
     async setKv(key, value) {
       extra(data).kv[key] = value;
       touch();
+    },
+    async insertSceneTrack(track) {
+      const list = extra(data).sceneTracks;
+      if (list.some((item) => item.id === track.id)) return "duplicate";
+      list.push(structuredClone(track));
+      touch();
+      return "created";
+    },
+    async listSceneTracks(deviceId, sinceIso, untilIso) {
+      const since = Date.parse(sinceIso);
+      const until = untilIso ? Date.parse(untilIso) : Infinity;
+      return extra(data).sceneTracks
+        .filter((row) => row.deviceId === deviceId && Date.parse(row.startAt) >= since && Date.parse(row.startAt) < until)
+        .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
+        .map((row) => structuredClone(row));
+    },
+    async deleteSceneTracks(ids) {
+      const drop = new Set(ids);
+      const list = extra(data).sceneTracks;
+      const keep = list.filter((row) => !drop.has(row.id));
+      const removed = list.length - keep.length;
+      extra(data).sceneTracks = keep;
+      if (removed) touch();
+      return removed;
+    },
+    async deleteSceneTracksOlderThan(iso) {
+      const list = extra(data).sceneTracks;
+      const keep = list.filter((row) => Date.parse(row.startAt) >= Date.parse(iso));
+      const removed = list.length - keep.length;
+      extra(data).sceneTracks = keep;
+      if (removed) touch();
+      return removed;
+    },
+    async replaceSceneHour(deviceId, hourStartIso, rows) {
+      const hour = Date.parse(hourStartIso);
+      const bag = extra(data);
+      bag.sceneHourly = bag.sceneHourly.filter((row) => !(row.deviceId === deviceId && Date.parse(row.hourStart) === hour));
+      for (const row of rows) bag.sceneHourly.push(structuredClone(row));
+      touch();
+    },
+    async listSceneHourly(deviceId, sinceIso) {
+      return extra(data).sceneHourly
+        .filter((row) => row.deviceId === deviceId && Date.parse(row.hourStart) >= Date.parse(sinceIso))
+        .sort((a, b) => Date.parse(a.hourStart) - Date.parse(b.hourStart))
+        .map((row) => structuredClone(row));
+    },
+    async deleteSceneHourlyOlderThan(iso) {
+      const bag = extra(data);
+      const keep = bag.sceneHourly.filter((row) => Date.parse(row.hourStart) >= Date.parse(iso));
+      const removed = bag.sceneHourly.length - keep.length;
+      bag.sceneHourly = keep;
+      if (removed) touch();
+      return removed;
     },
     async listPeeks(deviceId, limit = 10) {
       return (data.peeks ?? [])

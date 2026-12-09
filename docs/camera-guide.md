@@ -107,6 +107,67 @@ Using the optional relay on an isolated network? Point these three recipients at
 3. Walk through the analytics area. An event with a described image should appear in the timeline.
 4. Wait for a periodic frame, then open the Daily Morning Yard Report, the Snow & ice card and the Watch tab.
 
+## 9. Optional: analytics metadata (`METADATA_MODE=on`)
+
+Metadata mode sends the camera's own object tracks as small text records, so the app can show counts, directions and dwell times without a picture. Do this after the app and broker are set up and working, and after [SETUP.md, "Metadata rule"](../SETUP.md#metadata-rule-optional).
+
+**Requirements.** A camera that is on the [AXIS Scene Metadata compatible list](https://www.axis.com/products/axis-scene-metadata) and AXIS OS 12.11 or newer, which has the Data Transformation API. These steps were verified live on an AXIS P3267-LVE Mic. Keep **object snapshots off** in AXIS Object Analytics and Scene Metadata settings; this mode does not use them.
+
+**Placeholders:** `CAMERA_IP`, `CAMERA_USER` (an admin account), and the device id `front-cam`. You are prompted for the camera password in your own terminal, so it never appears in a command or a file. The camera's web UI uses a self-signed certificate by default, hence `-k`; only use it on your LAN.
+
+### 9.1 Add the on-camera transform
+
+The transform keeps only the fields the app reads and drops plates, faces and images on the camera. Run this from the repo root so `camera/metadata-transform.jq` is found:
+
+```bash
+jq -n --rawfile f camera/metadata-transform.jq '{data: {
+  inputTopic: "com.axis.scene.object_track.v1",
+  jqExpression: ($f | rtrimstr("\n")),
+  outputTopic: "com.axis.dt.agv_tracks",
+  outputTopicDescription: "Object tracks, filtered (no plates or images)",
+  outputTopicVersion: "1.0.0"}}' > /tmp/agv-transform.json
+
+curl -k --digest -u CAMERA_USER -X POST -H "Content-Type: application/json" \
+  --data @/tmp/agv-transform.json \
+  "https://CAMERA_IP/config/rest/data-transformation/v1beta/transforms"
+```
+
+A `201` means it was created. The same API has a Swagger page on the camera:
+`https://CAMERA_IP/config/web-ui/swagger-ui/?url=/config/discover/apis/data-transformation/v1/openapi.json`
+
+Verified details (each of these was a real error before it was fixed):
+
+- The API path is `/config/rest/data-transformation/v1beta/transforms`.
+- `inputTopic` is `com.axis.scene.object_track.v1` with **no** `#1`.
+- `outputTopicVersion` must be a semantic version such as `"1.0.0"`.
+- The resulting analytics-MQTT data source key is `<outputTopic>#1`, here `com.axis.dt.agv_tracks#1`.
+- The filter uses `with_entries`, which the camera's jq accepts.
+- **Tracks with no object class are dropped on purpose.** If a track has no class other than plate, head or face (or no class at all), the filter returns nothing and the track is not published. That is why "messages in" is normally larger than "messages out".
+
+### 9.2 Publish the filtered tracks over MQTT
+
+Add an Analytics MQTT publisher that sends the transform's output to the broker. The body fields are `id`, `data_source_key`, `mqtt_topic`, `qos`, `retain` and `use_topic_prefix`:
+
+```bash
+curl -k --digest -u CAMERA_USER -X POST -H "Content-Type: application/json" \
+  --data '{"data":{"id":"agv-tracks","data_source_key":"com.axis.dt.agv_tracks#1","mqtt_topic":"axis/front-cam/scene/track","qos":1,"retain":false,"use_topic_prefix":false}}' \
+  "https://CAMERA_IP/config/rest/analytics-mqtt/v1/publishers"
+```
+
+The topic must be `axis/YOUR_DEVICE_ID/scene/track`, outside `axis/+/event/#`, so it does not trigger the event rule. The Swagger page for this API is `https://CAMERA_IP/config/web-ui/swagger-ui/?url=/config/discover/apis/analytics-mqtt/v1/openapi.json`. The camera's MQTT client (step 3) must already be connected.
+
+### 9.3 Check it
+
+1. In the Data Transformation Swagger page, read the transform's statistics: messages in, messages out and errors. Errors above 0 mean the filter needs a fix. Example from a real run: 23 tracks in, 1 out, 0 errors, and 202,678 bytes in against 1,745 bytes out.
+2. Walk through the camera's view. Within a minute or two of a track ending, the **Activity** card on the app's Watch tab should show a count. Tracks are published when the object leaves the scene, not while it is in view.
+3. You can test the app without the camera: `METADATA_MODE=on INGEST_SECRET=... BASE_URL=http://127.0.0.1:3000 npm run simulate -- --tracks 5` posts synthetic tracks (ids start with `test-`; Settings can clear them).
+
+### 9.4 Optional: stop images at the camera
+
+In the app, **Settings → Metadata-only privacy mode** drops any image that still arrives. For a hard stop at the camera, turn off the image rules (steps 6.1 and 6.2), or add the held message as a condition. When the mode is on, the app publishes a retained `{"images":"off"}` message to `axis/front-cam/cmd/mode`; subscribe the camera to that topic (type **Stateful**) and use it as an extra condition on the image rules. This last part is optional and was not part of the verified steps.
+
+If the camera is behind AgvProxy, nothing changes: see [isolated-network/README.md](../isolated-network/README.md#metadata-mode-on-an-isolated-network).
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -115,4 +176,6 @@ Using the optional relay on an isolated network? Point these three recipients at
 | Events in broker, none in app | Broker HTTP Server rule, connector URL, `x-ingest-secret` header = `INGEST_SECRET` |
 | Event in app, no image | Image rule on detection, recipient URL, recipient password = `SNAPSHOT_SECRET` |
 | Snap now says `failed` | `EMQX_API_BASE`, `EMQX_API_KEY`, `EMQX_API_SECRET` in the Vercel project |
+| Transform stats show 0 out | Normal for tracks with no object class; walk through the view and check again. Errors above 0: fix the filter |
+| Tracks reach the broker, none in the app | Broker rule 2 and its action, `METADATA_MODE=on`, the ACL row for `axis/front-cam/scene/#` |
 | Descriptions are plain rules | AI Gateway access and ZDR: see [README](../README.md#privacy-design) |

@@ -130,3 +130,37 @@ CREATE TABLE IF NOT EXISTS timelapse_frames (
   captured_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL
 );
+
+-- Camera analytics metadata (METADATA_MODE=on). Text only: no images, plates, faces or identities.
+-- Created automatically at startup by the Neon store; kept here so the shape is visible.
+CREATE TABLE IF NOT EXISTS scene_tracks (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  cls TEXT NOT NULL,
+  cls_type TEXT NOT NULL,
+  cls_score DOUBLE PRECISION,
+  attrs TEXT NOT NULL,
+  start_at TIMESTAMPTZ NOT NULL,
+  end_at TIMESTAMPTZ NOT NULL,
+  dwell_s DOUBLE PRECISION NOT NULL,
+  direction TEXT NOT NULL,
+  heading_deg DOUBLE PRECISION,
+  zones TEXT NOT NULL,
+  path TEXT NOT NULL,
+  speed_min DOUBLE PRECISION,
+  speed_max DOUBLE PRECISION,
+  rule_hits TEXT NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS scene_tracks_device_start_idx ON scene_tracks (device_id, start_at DESC);
+
+CREATE TABLE IF NOT EXISTS scene_hourly (
+  device_id TEXT NOT NULL,
+  hour_start TIMESTAMPTZ NOT NULL,
+  cls TEXT NOT NULL,
+  zone TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  dwell_sum DOUBLE PRECISION NOT NULL,
+  dwell_max DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (device_id, hour_start, cls, zone)
+);

@@ -1,3 +1,4 @@
+import { metadataOnly } from "@/lib/metadata-mode";
 import { alertSubject, decideAlert } from "@/lib/alerts";
 import { describeError, isZdrBlocked } from "@/lib/ai";
 import { describeFrame } from "@/lib/caption";
@@ -141,6 +142,12 @@ export async function ingestSnapshot(
 
 export async function captionAndFinalize(store: Store, eventId: string): Promise<void> {
   const event = await store.getEvent(eventId);
+  if (event?.snapshotKey && (await metadataOnly(store))) {
+    // Metadata-only mode: no image is sent to the model.
+    if (event.captionStatus === "pending") await store.updateEvent(eventId, { captionStatus: "skipped" });
+    await finalizeAlert(store, eventId);
+    return;
+  }
   if (!event?.snapshotKey) {
     await finalizeAlert(store, eventId);
     return;

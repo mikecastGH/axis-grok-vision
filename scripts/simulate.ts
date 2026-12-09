@@ -3,12 +3,20 @@ import { readFileSync } from "node:fs";
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3000";
 const secret = process.env.INGEST_SECRET;
 const snapshotSecret = process.env.SNAPSHOT_SECRET;
-if (!secret || !snapshotSecret) {
-  console.error("Set INGEST_SECRET and SNAPSHOT_SECRET to the values the server is using.");
+const tracksOnly = process.argv.includes("--tracks");
+if (!secret || (!snapshotSecret && !tracksOnly)) {
+  console.error(tracksOnly ? "Set INGEST_SECRET to the value the server is using (and METADATA_MODE=on on the server)." : "Set INGEST_SECRET and SNAPSHOT_SECRET to the values the server is using.");
   process.exit(1);
 }
 
 async function main() {
+const tracksAt = process.argv.indexOf("--tracks");
+if (tracksAt >= 0) {
+  // Metadata mode (METADATA_MODE=on): post synthetic object tracks, no images. Add --agv for the agv.track.v1 shape.
+  const { postTracks } = await import("./simulate-scene.ts");
+  await postTracks(Math.max(1, Math.min(50, Number(process.argv[tracksAt + 1]) || 3)), { agv: process.argv.includes("--agv") });
+  return;
+}
 const jpeg = jpegBytes();
 const night = Date.now();
 
