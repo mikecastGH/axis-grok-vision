@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ink: #101418;
+  --color-panel: #1b2229;
+  --color-panel-2: #24303a;
+  --color-line: #343e48;
+  --color-paper: #f4f0e8;
+  --color-muted: #a8b1b9;
+  --color-amber: #f0a202;
+  --color-sage: #9dccb0;
+  --color-coral: #ef6f5e;
+  --color-sky: #8ec3e0;
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), Georgia, serif;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--color-ink);
+}
+
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 500px at 50% -10%, rgb(240 162 2 / 8%), transparent 55%),
+    var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 3px;
+}
+
+.viewfinder {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.4rem;
+  background: #0c0f12;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+.viewfinder img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #0c0f12;
+}
+
+.viewfinder::before,
+.viewfinder::after {
+  content: "";
+  position: absolute;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid rgb(244 240 232 / 70%);
+  pointer-events: none;
+}
+
+.viewfinder::before {
+  top: 0.7rem;
+  left: 0.7rem;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.viewfinder::after {
+  right: 0.7rem;
+  bottom: 0.7rem;
+  border-left: 0;
+  border-top: 0;
+}
+
+.viewfinder-compact::before,
+.viewfinder-compact::after {
+  display: none;
+}
+
+.viewfinder-compact img {
+  height: 4.5rem;
+  aspect-ratio: auto;
+}

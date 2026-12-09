@@ -1,0 +1,5 @@
+# Exact host:port pairs the camera may open a CONNECT tunnel to (lowercase). Re-read on every connection.
+# Add your MQTT broker (TLS ports) and your app's host.
+YOUR_BROKER_HOST:8883
+YOUR_BROKER_HOST:8084
+YOUR_APP_HOST:443

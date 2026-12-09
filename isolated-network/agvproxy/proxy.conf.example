@@ -1,0 +1,5 @@
+# AgvProxy settings. The installer writes proxy.conf from its parameters.
+# listen_address: the IPv4 address of THIS Windows PC on the isolated camera network.
+# listen_port:    the proxy port the camera is told to use.
+listen_address=192.168.x.x
+listen_port=3128

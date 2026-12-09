@@ -1,0 +1,7 @@
+# AgvRelay settings. The installer writes relay.conf from its parameters.
+# listen_address: the IPv4 address of THIS Windows PC on the isolated camera network.
+# listen_port:    the HTTPS port the camera's snapshot recipients point at.
+# upstream_url:   your deployed app's snapshot ingest endpoint (https only).
+listen_address=192.168.x.x
+listen_port=8443
+upstream_url=https://YOUR_APP_HOST/api/ingest/snapshot

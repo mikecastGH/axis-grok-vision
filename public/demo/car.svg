@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#121820"/>
+      <stop offset="1" stop-color="#243044"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx="72%" cy="38%" r="42%">
+      <stop offset="0" stop-color="#f0a202" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#f0a202" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <circle cx="470" cy="150" r="120" fill="url(#lamp)"/>
+  <rect y="248" width="640" height="112" fill="#16120f"/>
+  <path d="M40 248 L150 150 L260 248 Z" fill="#24303a"/>
+  <rect x="78" y="188" width="130" height="60" fill="#1a242c"/>
+  <rect x="118" y="198" width="26" height="34" fill="#f3e2b0"/>
+  <rect x="430" y="118" width="14" height="48" fill="#d5d8dc"/>
+  <circle cx="437" cy="112" r="10" fill="#f0a202"/>
+  <rect x="250" y="214" width="150" height="34" fill="#2a2118"/>
+  
+  <path d="M300 230 h120 l16 22 h-150 z" fill="#1c2430"/>
+  <circle cx="330" cy="254" r="10" fill="#0e1114"/>
+  <circle cx="400" cy="254" r="10" fill="#0e1114"/>
+  <rect x="412" y="232" width="10" height="6" fill="#f0a202"/>
+</svg>

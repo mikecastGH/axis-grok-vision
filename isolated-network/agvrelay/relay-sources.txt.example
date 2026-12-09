@@ -1,0 +1,2 @@
+# Source IPs allowed to use the HTTPS relay: the camera's IP. Re-read on every connection.
+192.168.x.x
