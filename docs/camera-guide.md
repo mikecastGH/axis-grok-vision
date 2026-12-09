@@ -20,7 +20,7 @@ Every address, password and host below is a placeholder:
 - The app asks for a fresh picture by publishing to `axis/front-cam/cmd/snap` through the broker's REST API. The camera is subscribed to that topic and uploads a JPEG.
 - Nothing connects **to** the camera. No port forwarding is needed.
 
-If the camera sits on an isolated network that can only reach one Windows PC, add the optional [AgvProxy and AgvRelay](../isolated-network/README.md).
+If the camera sits on an isolated network that can only reach one computer (a Windows PC, a Raspberry Pi or a Mac), add the optional [AgvProxy and AgvRelay](../isolated-network/README.md).
 
 ## 0. Before you start
 

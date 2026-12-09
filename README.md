@@ -1,6 +1,6 @@
 # Give your Axis camera Grok vision
 
-An open-source starter kit that turns an Axis network camera into a small, private "what is happening outside" dashboard, described by Grok through the Vercel AI Gateway.
+An open-source starter kit that makes Axis IP surveillance cameras and sensors the source of visual data for Grok: it turns an Axis network camera into a small, private "what is happening outside" dashboard, described by Grok through the Vercel AI Gateway.
 The dashboard in this kit is called **Axis Grok Vision**.
 
 The camera only **dials out**: it publishes small MQTT event messages to a broker and uploads JPEG snapshots to this app over HTTPS. Nothing on the internet connects to the camera. Each frame is described in plain English, daytime frames feed a yard report and a 7-day trend, and a **Snap now** button asks the camera for a fresh picture through MQTT.
@@ -56,7 +56,7 @@ flowchart LR
   user -- "HTTPS" --> app
 ```
 
-Optional, for cameras on an isolated VMS network: [AgvProxy and AgvRelay](isolated-network/README.md) run on the Windows PC between the camera and the internet, and only pass the two outbound paths above. The installers and the relay have been run end to end on Windows 10 (Windows PowerShell 5.1, .NET Framework 4.8.1) with the bundled [smoke test](isolated-network/README.md#smoke-test).
+Optional, for cameras on an isolated VMS network: [AgvProxy and AgvRelay](isolated-network/README.md) run on a computer between the camera and the internet, and only pass the two outbound paths above. Windows is the primary path (a VMS or NVR PC you already have); a Raspberry Pi is the no-spare-PC, always-on option; and macOS lets you try it from your laptop. The Windows installers and relay have been run end to end on Windows 10 (Windows PowerShell 5.1, .NET Framework 4.8.1) with the bundled [smoke test](isolated-network/README.md#smoke-test). The Raspberry Pi and macOS versions pass their smoke tests in Linux containers and a macOS simulation, and have not yet been run on real hardware.
 
 ## Privacy design
 
@@ -143,7 +143,7 @@ db/schema.sql        Postgres schema (created automatically on first use)
 tests/               Node test runner suites
 scripts/             Simulator, e2e check, password hashing
 docs/camera-guide.md Axis camera setup
-isolated-network/    Optional AgvProxy and AgvRelay for isolated VMS networks
+isolated-network/    Optional AgvProxy and AgvRelay for isolated VMS networks (Windows, Raspberry Pi, macOS)
 SETUP.md             Vercel, storage, broker and env setup
 ```
 
