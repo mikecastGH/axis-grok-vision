@@ -7,6 +7,17 @@ The camera only **dials out**: it publishes small MQTT event messages to a broke
 
 > Demo images: this kit ships only simple illustrated SVG placeholders in `public/demo/`. Add your own demo screenshot here if you want one; do not use images of your property in a public repo.
 
+## Built from a live system
+
+This kit was extracted from a real, private setup that runs on my own Axis outdoor camera (an AXIS P3267-LVE). Today that setup does morning yard reports, a snow log, on-demand snapshots, time-lapse, and metadata-only person and vehicle tracks. The camera is the starting point for getting visual data to Grok: a camera-to-Grok pipeline where Axis cameras supply the visual data and Grok runs in the cloud, never on the camera.
+
+## What's next
+
+This is just the start, and I want to keep building.
+
+- **Multi-camera support:** bring more Axis cameras from my home lab into one dashboard.
+- **Live digital model of the scene:** use the metadata stream (the `agv.track.v1` and `agv.counts.v1` schemas) to build a live digital model, or digital twin, of the scene, so Grok can reason over what is happening over time, not just describe single frames.
+
 ## Features
 
 - **Scene descriptions.** Every snapshot (event, periodic or Snap now) gets a plain-English description: people, vehicles, animals, packages and activity, in neutral terms. No identity guesses and no face recognition.
